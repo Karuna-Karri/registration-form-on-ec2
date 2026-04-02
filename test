@@ -1,0 +1,108 @@
+terraform {
+    required_providers {
+        aws = {
+            source = "hashicorp/aws"
+            version = "~> 3.0"
+        }
+    }
+}
+
+provider "aws" {
+    region = "us-east-1"
+}
+
+resource "aws_ecs_cluster" "ECSCluster" {
+    name = "test-loginpage-1"
+}
+
+resource "aws_ecs_cluster" "ECSCluster2" {
+    name = "test-loginpage"
+}
+
+resource "aws_ecs_service" "ECSService" {
+    name = "test-2-service-ouxdvq2l"
+    cluster = "arn:aws:ecs:us-east-1:463436898355:cluster/test-loginpage-1"
+    desired_count = 1
+    launch_type = "FARGATE"
+    platform_version = "LATEST"
+    task_definition = "${aws_ecs_task_definition.ECSTaskDefinition.arn}"
+    deployment_maximum_percent = 200
+    deployment_minimum_healthy_percent = 100
+    iam_role = "arn:aws:iam::463436898355:role/aws-service-role/ecs.amazonaws.com/AWSServiceRoleForECS"
+    network_configuration {
+        assign_public_ip = "ENABLED"
+        security_groups = [
+            "sg-0f7fe44f6ca648bd4"
+        ]
+        subnets = [
+            "subnet-029eebfe9b65fc43d",
+            "subnet-0f5de3bbd92f175bf",
+            "subnet-0e8f44f4dc1b105dc",
+            "subnet-0cfbf7bef015a3db3",
+            "subnet-0cdb8f9e6db3ccc22",
+            "subnet-0598e58afc11ca014"
+        ]
+    }
+    health_check_grace_period_seconds = 0
+    scheduling_strategy = "REPLICA"
+}
+
+resource "aws_ecs_service" "ECSService2" {
+    name = "test-1-service-l5m3jjil"
+    cluster = "arn:aws:ecs:us-east-1:463436898355:cluster/test-loginpage"
+    desired_count = 2
+    launch_type = "FARGATE"
+    platform_version = "1.4.0"
+    task_definition = "${aws_ecs_task_definition.ECSTaskDefinition2.arn}"
+    deployment_maximum_percent = 200
+    deployment_minimum_healthy_percent = 100
+    iam_role = "arn:aws:iam::463436898355:role/aws-service-role/ecs.amazonaws.com/AWSServiceRoleForECS"
+    network_configuration {
+        assign_public_ip = "ENABLED"
+        security_groups = [
+            "sg-0f7fe44f6ca648bd4"
+        ]
+        subnets = [
+            "subnet-029eebfe9b65fc43d",
+            "subnet-0f5de3bbd92f175bf",
+            "subnet-0e8f44f4dc1b105dc",
+            "subnet-0cfbf7bef015a3db3",
+            "subnet-0cdb8f9e6db3ccc22",
+            "subnet-0598e58afc11ca014"
+        ]
+    }
+    health_check_grace_period_seconds = 0
+    scheduling_strategy = "REPLICA"
+}
+
+resource "aws_ecs_task_definition" "ECSTaskDefinition" {
+    container_definitions = "[{\"name\":\"test\",\"image\":\"463436898355.dkr.ecr.us-east-1.amazonaws.com/test-2@sha256:d5590adee87e29c44bc13bfae4492585c861b9893e60b48c86728bf179f5d096\",\"cpu\":0,\"portMappings\":[{\"containerPort\":80,\"hostPort\":80,\"protocol\":\"tcp\",\"name\":\"test-80-tcp\",\"appProtocol\":\"http\"}],\"essential\":true,\"environment\":[],\"environmentFiles\":[],\"mountPoints\":[],\"volumesFrom\":[],\"ulimits\":[],\"logConfiguration\":{\"logDriver\":\"awslogs\",\"options\":{\"awslogs-group\":\"/ecs/test-2\",\"awslogs-create-group\":\"true\",\"awslogs-region\":\"us-east-1\",\"awslogs-stream-prefix\":\"ecs\"},\"secretOptions\":[]},\"systemControls\":[]}]"
+    family = "test-2"
+    execution_role_arn = "arn:aws:iam::463436898355:role/ecsTaskExecutionRole"
+    network_mode = "awsvpc"
+    requires_compatibilities = [
+        "FARGATE"
+    ]
+    cpu = "1024"
+    memory = "3072"
+}
+
+resource "aws_ecs_task_definition" "ECSTaskDefinition2" {
+    container_definitions = "[{\"name\":\"test\",\"image\":\"463436898355.dkr.ecr.us-east-1.amazonaws.com/test-1@sha256:d5590adee87e29c44bc13bfae4492585c861b9893e60b48c86728bf179f5d096\",\"cpu\":0,\"portMappings\":[{\"containerPort\":80,\"hostPort\":80,\"protocol\":\"tcp\",\"name\":\"test-80-tcp\",\"appProtocol\":\"http\"}],\"essential\":true,\"environment\":[],\"environmentFiles\":[],\"mountPoints\":[],\"volumesFrom\":[],\"ulimits\":[],\"logConfiguration\":{\"logDriver\":\"awslogs\",\"options\":{\"awslogs-group\":\"/ecs/test-1\",\"awslogs-create-group\":\"true\",\"awslogs-region\":\"us-east-1\",\"awslogs-stream-prefix\":\"ecs\"},\"secretOptions\":[]},\"systemControls\":[]}]"
+    family = "test-1"
+    execution_role_arn = "arn:aws:iam::463436898355:role/ecsTaskExecutionRole"
+    network_mode = "awsvpc"
+    requires_compatibilities = [
+        "FARGATE"
+    ]
+    cpu = "1024"
+    memory = "3072"
+}
+
+resource "aws_ecr_repository" "ECRRepository" {
+    name = "test-1"
+}
+
+resource "aws_ecr_repository" "ECRRepository2" {
+    name = "test-2"
+}

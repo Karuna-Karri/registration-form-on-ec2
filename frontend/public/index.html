@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#000000" />
+    <meta
+      name="description"
+      content="Registration Application Form"
+    />
+    <title>Registration Form</title>
+    <!-- Load runtime configuration BEFORE React bundle -->
+    <script src="/config.js"></script>
+    <script>
+      if (!window.API_BASE_URL) {
+        window.API_BASE_URL = 'http://localhost:5000';
+      }
+    </script>
+  </head>
+  <body>
+    <noscript>You need to enable JavaScript to run this app.</noscript>
+    <div id="root"></div>
+  </body>
+</html>

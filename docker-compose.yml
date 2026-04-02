@@ -1,0 +1,48 @@
+version: '3.8'
+
+services:
+  # Flask Backend - connects to AWS RDS MySQL
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: registration_backend
+    restart: always
+    environment:
+      MYSQL_HOST: ${MYSQL_HOST}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      MYSQL_DB: ${MYSQL_DB}
+      MYSQL_PORT: ${MYSQL_PORT:-3306}
+      FLASK_ENV: ${FLASK_ENV:-production}
+      FLASK_DEBUG: ${FLASK_DEBUG:-False}
+    ports:
+      - "5000:5000"
+    networks:
+      - registration_network
+    command: python app.py
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # React Frontend
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: registration_frontend
+    restart: always
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    networks:
+      - registration_network
+    environment:
+      REACT_APP_API_URL: http://backend:5000
+
+networks:
+  registration_network:
+    driver: bridge
