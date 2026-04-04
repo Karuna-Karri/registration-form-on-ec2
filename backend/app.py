@@ -4,14 +4,13 @@ import pymysql
 import pymysql.cursors
 import re
 import os
+from pathlib import Path
 from dotenv import load_dotenv
 
 # Load .env file if it exists (for local development)
 # In ECS, environment variables are passed directly via task definition
-try:
-    load_dotenv()
-except:
-    pass
+env_path = Path(__file__).resolve().parent / '.env.example'
+load_dotenv(dotenv_path=env_path)
 
 app = Flask(__name__)
 CORS(app)
