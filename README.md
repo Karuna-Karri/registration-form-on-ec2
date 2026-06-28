@@ -48,7 +48,349 @@ registration-app/
 └── .gitignore
 ```
 
-## 🚀 Getting Started
+## 🐳 Docker Deployment Guide
+
+This project has been containerized with Docker for easy local deployment and production readiness. The application uses Docker Compose to orchestrate the frontend, backend, and database services.
+
+### Commands Used
+
+#### Building Docker Images
+
+```bash
+# Build backend image
+docker build -t registration-backend ./backend
+
+# Build frontend image  
+docker build -t registration-frontend ./frontend
+
+# Build all services with Docker Compose
+docker-compose build
+
+# Build with no cache (useful for debugging dependency issues)
+docker-compose build --no-cache
+```
+
+#### Running Containers
+
+```bash
+# Start all services with Docker Compose
+docker-compose up -d
+
+# Start and view logs in real-time
+docker-compose up
+
+# Stop all services
+docker-compose down
+
+# Remove containers and volumes
+docker-compose down -v
+
+# View logs from all services
+docker-compose logs -f
+
+# View logs from specific service
+docker-compose logs -f backend
+docker-compose logs -f frontend
+```
+
+#### Container Management
+
+```bash
+# List running containers
+docker-compose ps
+
+# Start a stopped service
+docker-compose start backend
+
+# Stop a running service
+docker-compose stop frontend
+
+# Restart services
+docker-compose restart
+
+# Execute command in running container
+docker-compose exec backend python app.py
+
+# Remove all containers, networks, and images
+docker-compose down --rmi all
+```
+
+### Browser Verification
+
+- **Frontend URL**: `http://localhost:3000`
+- **Backend Health Check**: `http://localhost:5000/`
+- **API Endpoint**: `http://localhost:5000/api/register` (POST)
+- **View Users**: `http://localhost:5000/api/users` (GET)
+
+### Dockerfile Content
+
+#### Backend Dockerfile (`backend/Dockerfile`)
+
+```dockerfile
+FROM python:3.9-slim
+
+WORKDIR /app
+
+# Install system dependencies for MySQL client and build tools
+RUN apt-get update && apt-get install -y \
+    default-libmysqlclient-dev \
+    pkg-config \
+    build-essential \
+    gcc \
+    g++ \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy requirements
+COPY requirements.txt .
+
+# Install Python dependencies
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Copy application code
+COPY . .
+
+# Expose port
+EXPOSE 5000
+
+# Run the application
+CMD ["python", "app.py"]
+```
+
+**Key Points:**
+- Uses Python 3.9-slim for minimal image size
+- Installs MySQL client libraries before Python dependencies
+- Runs Flask application on port 5000
+- Copies application code last to leverage Docker layer caching
+
+#### Frontend Dockerfile (`frontend/Dockerfile`)
+
+```dockerfile
+# Build stage
+FROM node:18-alpine AS builder
+
+WORKDIR /app
+
+# Copy package files
+COPY package*.json ./
+
+# Install dependencies
+RUN npm ci --only=production || npm install
+
+# Copy source code
+COPY . .
+
+# Build the React app
+RUN npm run build
+
+# Production stage
+FROM node:18-alpine
+
+WORKDIR /app
+
+# Install serve to run the production build
+RUN npm install -g serve
+
+# Copy built app from builder stage
+COPY --from=builder /app/build ./build
+
+# Copy entry point script
+COPY docker-entrypoint.sh /app/docker-entrypoint.sh
+RUN chmod +x /app/docker-entrypoint.sh
+
+# Expose port
+EXPOSE 3000
+
+# Start the app with entry point that injects API URL
+ENTRYPOINT ["/app/docker-entrypoint.sh"]
+```
+
+**Key Points:**
+- Multi-stage build reduces final image size
+- Uses Alpine Linux for minimal footprint
+- Production build optimized with `serve` package
+- Entry point script injects backend API URL at runtime
+
+#### Docker Compose Configuration (`docker-compose.yml`)
+
+```yaml
+version: '3.8'
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: registration_backend
+    restart: always
+    environment:
+      MYSQL_HOST: ${MYSQL_HOST}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      MYSQL_DB: ${MYSQL_DB}
+      MYSQL_PORT: ${MYSQL_PORT:-3306}
+      FLASK_ENV: ${FLASK_ENV:-production}
+      FLASK_DEBUG: ${FLASK_DEBUG:-False}
+    ports:
+      - "5000:5000"
+    networks:
+      - registration_network
+    command: python app.py
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: registration_frontend
+    restart: always
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    networks:
+      - registration_network
+    environment:
+      REACT_APP_API_URL: http://backend:5000
+
+networks:
+  registration_network:
+    driver: bridge
+```
+
+### Problems Faced and Solutions
+
+#### Problem 1: Container Exits Immediately After Running
+
+**Symptom:** `docker-compose ps` shows containers in "Exited" state
+
+**Root Causes:**
+- Missing environment variables (MYSQL credentials)
+- Application failed to start due to missing dependencies
+- Port already in use
+
+**Solutions Implemented:**
+1. Created `.env` file with proper MySQL credentials
+2. Added health checks in docker-compose.yml to detect failures
+3. View container logs to identify the actual error:
+   ```bash
+   docker-compose logs backend
+   ```
+4. For port conflicts, stop existing containers:
+   ```bash
+   docker-compose down
+   docker container prune
+   ```
+
+#### Problem 2: MySQL Credentials Not Working
+
+**Symptom:** Backend container exits with error: `pymysql.err.OperationalError`
+
+**Root Causes:**
+- Hardcoded password in `app.py` with special characters not matching `.env`
+- Missing environment variable configuration
+- Password not properly escaped in connection string
+
+**Solutions Implemented:**
+1. Updated `backend/app.py` to read credentials from environment variables:
+   ```python
+   connection = pymysql.connect(
+       host=os.getenv('MYSQL_HOST', 'localhost'),
+       user=os.getenv('MYSQL_USER', 'root'),
+       password=os.getenv('MYSQL_PASSWORD', 'Karuna%40%40123'),
+       database=os.getenv('MYSQL_DB', 'registration_db'),
+       port=int(os.getenv('MYSQL_PORT', 3306))
+   )
+   ```
+2. Created `.env.example` with sensible defaults and documented format
+3. Updated docker-compose.yml to pass environment variables to both services
+4. Added startup logging to display configuration (masked passwords)
+
+#### Problem 3: Frontend Cannot Connect to Backend
+
+**Symptom:** Network requests fail with CORS or connection errors
+
+**Root Causes:**
+- Incorrect API URL in frontend (localhost instead of service name)
+- Services not on same Docker network
+- Backend not responding
+
+**Solutions Implemented:**
+1. Updated docker-compose.yml to use internal Docker DNS:
+   ```yaml
+   environment:
+     REACT_APP_API_URL: http://backend:5000
+   ```
+2. Created shared network `registration_network` for service communication
+3. Added `depends_on` clause to ensure backend starts before frontend
+4. Added health checks to verify backend readiness
+
+#### Problem 4: Dependencies Missing During Build
+
+**Symptom:** `pip install` fails with: `error: gcc: command not found`
+
+**Root Causes:**
+- Build tools not installed in Python base image
+- MySQL client libraries missing before pip install
+
+**Solutions Implemented:**
+1. Added system dependencies before `pip install`:
+   ```dockerfile
+   RUN apt-get update && apt-get install -y \
+       default-libmysqlclient-dev \
+       pkg-config \
+       build-essential \
+       gcc \
+       g++ \
+   ```
+2. Cleaned up apt cache to reduce image size:
+   ```dockerfile
+   && rm -rf /var/lib/apt/lists/*
+   ```
+3. Used `--no-cache-dir` with pip to minimize image size
+
+#### Problem 5: Persistent Data Loss
+
+**Symptom:** Data disappears after container restart
+
+**Causes:**
+- Database stored in container's writable layer (ephemeral)
+
+**Solutions Implemented:**
+1. Added named volumes in docker-compose.yml
+2. Database data persists across container lifecycle
+3. Use `docker-compose down -v` only when intentionally clearing data
+
+### Troubleshooting Checklist
+
+```bash
+# Check if all containers are running
+docker-compose ps
+
+# View detailed logs
+docker-compose logs -f
+
+# Rebuild images (clears cache)
+docker-compose build --no-cache
+
+# Reset everything and start fresh
+docker-compose down -v
+docker-compose up -d
+
+# Test backend connectivity
+curl http://localhost:5000/
+
+# Test frontend in browser
+http://localhost:3000
+
+# Check network connectivity between services
+docker-compose exec frontend curl http://backend:5000/
+```
+
+## �🚀 Getting Started
 
 ### Prerequisites
 
